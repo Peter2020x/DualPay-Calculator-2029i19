@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>DualPay Calculator</title>
+    <meta name="description" content="Калкулатор за ресто в две валути (BGN/EUR)">
+    <meta name="theme-color" content="#f3f4f6">
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;600;700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        'comfortaa': ['Comfortaa', 'cursive'],
+                        'montserrat': ['Montserrat', 'sans-serif'],
+                    },
+                    colors: {
+                        'app-bg': '#F3F0FF', // Много светло лилаво
+                        'app-accent': '#0D9488', // Наситено морско синьо (Teal-600)
+                        'app-accent-dark': '#0F766E', // Teal-700
+                        'glass': 'rgba(255, 255, 255, 0.75)',
+                    },
+                    animation: {
+                        'float': 'float 15s infinite linear',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%': { transform: 'translateY(100vh) rotate(0deg) scale(0.8)', opacity: '0' },
+                            '10%': { opacity: '0.15' }, // Едва забележими
+                            '90%': { opacity: '0.15' },
+                            '100%': { transform: 'translateY(-20vh) rotate(360deg) scale(1.2)', opacity: '0' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #F3F0FF; /* Fallback */
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Glassmorphism Backdrop */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.65);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.15);
+        }
+
+        /* Input styling */
+        .custom-input {
+            transition: all 0.3s ease;
+        }
+        .custom-input:focus-within {
+            transform: scale(1.02);
+            box-shadow: 0 4px 20px rgba(13, 148, 136, 0.2);
+            border-color: #0D9488;
+        }
+
+        /* Custom Checkbox/Toggle */
+        .currency-toggle input:checked + div {
+            background-color: #0D9488;
+            color: white;
+        }
+        
+        /* Floating Background container */
+        #bg-animation-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        
+        .floating-symbol {
+            position: absolute;
+            bottom: -50px;
+            color: #6366f1; /* Indigo-ish base for symbols */
+            font-family: 'Comfortaa', cursive;
+            font-weight: bold;
+            opacity: 0; /* Start hidden, handled by keyframes */
+        }
+    </style>
+</head>
+<body class="bg-app-bg text-gray-800 h-screen flex flex-col items-center justify-center relative font-montserrat select-none">
+
+    <!-- Background Animation Container -->
+    <div id="bg-animation-container"></div>
+
+    <!-- Main PWA Container -->
+    <main class="w-full max-w-md px-4 py-2 flex flex-col h-full md:h-auto justify-center">
+        
+        <!-- App Card -->
+        <div class="glass-panel rounded-[2rem] p-6 relative overflow-hidden flex flex-col gap-5 animate-[fadeIn_0.5s_ease-out]">
+            
+            <!-- Header & Logo -->
+            <header class="flex flex-col items-center justify-center mb-4 relative">
+                <div class="flex flex-col items-center gap-2">
+                    <!-- Dynamic Logo Container -->
+                    <div class="w-16 h-16 bg-sky-400 rounded-2xl flex items-center justify-center shadow-lg text-white font-comfortaa font-bold text-2xl leading-none transform rotate-3 mb-1">
+                        <span class="block">€<br><span class="text-sm">лв</span></span>
+                    </div>
+                    <div class="text-center">
+                        <h1 class="font-comfortaa font-bold text-3xl text-gray-800 tracking-tight">DualPay</h1>
+                        <p class="text-xs text-gray-500 font-medium tracking-wide uppercase">Калкулатор</p>
+                    </div>
+                </div>
+                <!-- Install Button (Hidden by default) -->
+                <button id="installBtn" class="hidden absolute top-0 right-0 text-app-accent hover:bg-teal-50 p-2 rounded-full transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                </button>
+            </header>
+
+            <!-- INPUT: Total Amount -->
+            <section class="space-y-1">
+                <label class="text-xs font-bold text-gray-500 uppercase ml-2">Дължима сума</label>
+                <div class="custom-input bg-white rounded-2xl p-1 flex items-center border border-gray-200 shadow-sm">
+                    <input type="number" inputmode="decimal" id="totalAmount" placeholder="0.00" 
+                        class="w-full bg-transparent p-3 text-2xl font-bold text-gray-800 outline-none placeholder-gray-300" step="0.01">
+                    
+                    <!-- Currency Toggle (Total) -->
+                    <div class="bg-gray-100 p-1 rounded-xl flex mr-1 font-comfortaa text-sm font-bold cursor-pointer select-none relative">
+                        <div id="toggleTotalBGN" class="px-3 py-2 rounded-lg bg-white shadow-sm text-app-accent transition-all duration-300" onclick="setTotalCurrency('BGN')">BGN</div>
+                        <div id="toggleTotalEUR" class="px-3 py-2 rounded-lg text-gray-400 transition-all duration-300" onclick="setTotalCurrency('EUR')">EUR</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- INPUTS: Payment -->
+            <section class="grid grid-cols-2 gap-3 mt-1">
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold text-gray-500 uppercase ml-2">Платено в лв (BGN)</label>
+                    <div class="custom-input bg-white rounded-2xl border border-gray-200 shadow-sm">
+                        <input type="number" inputmode="decimal" id="paidBGN" placeholder="0.00" 
+                            class="w-full bg-transparent p-3 text-lg font-semibold text-gray-800 outline-none rounded-2xl placeholder-gray-300">
+                    </div>
+                </div>
+                <div class="space-y-1">
+                    <label class="text-[10px] font-bold text-gray-500 uppercase ml-2">Платено в € (EUR)</label>
+                    <div class="custom-input bg-white rounded-2xl border border-gray-200 shadow-sm">
+                        <input type="number" inputmode="decimal" id="paidEUR" placeholder="0.00" 
+                            class="w-full bg-transparent p-3 text-lg font-semibold text-gray-800 outline-none rounded-2xl placeholder-gray-300">
+                    </div>
+                </div>
+            </section>
+
+            <!-- ERROR Message -->
+            <div id="errorBox" class="hidden bg-red-50 border border-red-100 text-red-500 px-4 py-3 rounded-xl text-sm font-bold text-center animate-pulse">
+                Недостатъчна сума!
+            </div>
+
+            <!-- RESULT Section -->
+            <section id="resultSection" class="bg-gradient-to-br from-app-accent to-app-accent-dark rounded-2xl p-5 text-white shadow-lg transform transition-all duration-500 opacity-50 scale-95 origin-top filter grayscale">
+                <div class="flex justify-between items-start mb-2">
+                    <span class="text-teal-100 text-xs font-bold uppercase tracking-wider font-comfortaa">Ресто</span>
+                    
+                    <!-- Result Currency Toggle -->
+                    <div class="flex bg-teal-800/30 rounded-lg p-0.5 text-[10px] font-bold">
+                        <button onclick="setResultCurrency('BGN')" id="resBtnBGN" class="px-2 py-1 rounded bg-white text-app-accent shadow-sm transition-all">BGN</button>
+                        <button onclick="setResultCurrency('EUR')" id="resBtnEUR" class="px-2 py-1 rounded text-teal-100 hover:bg-white/10 transition-all">EUR</button>
+                    </div>
+                </div>
+
+                <div class="flex items-baseline gap-1">
+                    <span id="changeSymbol" class="text-2xl font-normal font-comfortaa">лв</span>
+                    <span id="changeAmount" class="text-5xl font-bold tracking-tight">0.00</span>
+                </div>
+
+                <div class="mt-3 pt-3 border-t border-white/20 flex justify-between items-center text-teal-50">
+                    <span class="text-xs">Еквивалент:</span>
+                    <span class="font-semibold font-mono" id="secondaryChange">€ 0.00</span>
+                </div>
+            </section>
+
+            <!-- Footer Info -->
+            <footer class="text-center mt-2">
+                <p class="text-[10px] text-gray-400 font-mono">Курс: 1 EUR = 1.95583 BGN</p>
+                <p class="text-[10px] text-gray-400 font-comfortaa mt-1 opacity-70">Петър Казаков</p>
+            </footer>
+
+        </div>
+    </main>
+
+    <!-- LOGIC -->
+    <script>
+        // --- CONSTANTS & STATE ---
+        const RATE = 1.95583;
+        let state = {
+            total: 0,
+            totalCurrency: 'BGN', // 'BGN' or 'EUR'
+            paidBGN: 0,
+            paidEUR: 0,
+            resultCurrency: 'BGN' // 'BGN' or 'EUR'
+        };
+
+        // --- DOM ELEMENTS ---
+        const els = {
+            totalInput: document.getElementById('totalAmount'),
+            paidBGNInput: document.getElementById('paidBGN'),
+            paidEURInput: document.getElementById('paidEUR'),
+            toggleTotalBGN: document.getElementById('toggleTotalBGN'),
+            toggleTotalEUR: document.getElementById('toggleTotalEUR'),
+            resultSection: document.getElementById('resultSection'),
+            changeAmount: document.getElementById('changeAmount'),
+            changeSymbol: document.getElementById('changeSymbol'),
+            secondaryChange: document.getElementById('secondaryChange'),
+            resBtnBGN: document.getElementById('resBtnBGN'),
+            resBtnEUR: document.getElementById('resBtnEUR'),
+            errorBox: document.getElementById('errorBox')
+        };
+
+        // --- CORE FUNCTIONS ---
+
+        function calculate() {
+            // 1. Convert Total to BGN base
+            let totalInBGN = state.total;
+            if (state.totalCurrency === 'EUR') {
+                totalInBGN = state.total * RATE;
+            }
+
+            // 2. Calculate Total Paid in BGN base
+            const paidTotalInBGN = state.paidBGN + (state.paidEUR * RATE);
+
+            // 3. Calculate Difference
+            const diffInBGN = paidTotalInBGN - totalInBGN;
+
+            // 4. Update UI
+            if (state.total > 0 && diffInBGN < -0.009) {
+                // Not enough money
+                els.errorBox.classList.remove('hidden');
+                hideResult();
+            } else if (state.total > 0) {
+                // Enough money (or exact)
+                els.errorBox.classList.add('hidden');
+                showResult(diffInBGN);
+            } else {
+                // Reset state
+                els.errorBox.classList.add('hidden');
+                hideResult();
+            }
+        }
+
+        function showResult(changeInBGN) {
+            // Activate visuals
+            els.resultSection.classList.remove('opacity-50', 'scale-95', 'filter', 'grayscale');
+            els.resultSection.classList.add('opacity-100', 'scale-100');
+
+            let mainVal, secVal, mainSym, secSym;
+
+            if (state.resultCurrency === 'BGN') {
+                mainVal = changeInBGN;
+                secVal = changeInBGN / RATE;
+                mainSym = 'лв';
+                secSym = '€';
+            } else {
+                mainVal = changeInBGN / RATE;
+                secVal = changeInBGN;
+                mainSym = '€';
+                secSym = 'лв';
+            }
+
+            els.changeAmount.textContent = formatMoney(mainVal);
+            els.changeSymbol.textContent = mainSym;
+            els.secondaryChange.textContent = `${secSym} ${formatMoney(secVal)}`;
+        }
+
+        function hideResult() {
+            els.resultSection.classList.add('opacity-50', 'scale-95', 'filter', 'grayscale');
+            els.resultSection.classList.remove('opacity-100', 'scale-100');
+            els.changeAmount.textContent = "0.00";
+            els.secondaryChange.textContent = "---";
+        }
+
+        function formatMoney(amount) {
+            return Math.abs(amount).toFixed(2);
+        }
+
+        // --- EVENT HANDLERS ---
+
+        function setTotalCurrency(curr) {
+            state.totalCurrency = curr;
+            
+            // UI Toggle Logic
+            if (curr === 'BGN') {
+                els.toggleTotalBGN.className = "px-3 py-2 rounded-lg bg-white shadow-sm text-app-accent transition-all duration-300";
+                els.toggleTotalEUR.className = "px-3 py-2 rounded-lg text-gray-400 transition-all duration-300";
+            } else {
+                els.toggleTotalBGN.className = "px-3 py-2 rounded-lg text-gray-400 transition-all duration-300";
+                els.toggleTotalEUR.className = "px-3 py-2 rounded-lg bg-white shadow-sm text-app-accent transition-all duration-300";
+            }
+            calculate();
+        }
+
+        function setResultCurrency(curr) {
+            state.resultCurrency = curr;
+
+            if (curr === 'BGN') {
+                els.resBtnBGN.className = "px-2 py-1 rounded bg-white text-app-accent shadow-sm transition-all";
+                els.resBtnEUR.className = "px-2 py-1 rounded text-teal-100 hover:bg-white/10 transition-all";
+            } else {
+                els.resBtnBGN.className = "px-2 py-1 rounded text-teal-100 hover:bg-white/10 transition-all";
+                els.resBtnEUR.className = "px-2 py-1 rounded bg-white text-app-accent shadow-sm transition-all";
+            }
+            calculate();
+        }
+
+        // Input Listeners
+        els.totalInput.addEventListener('input', (e) => { state.total = parseFloat(e.target.value) || 0; calculate(); });
+        els.paidBGNInput.addEventListener('input', (e) => { state.paidBGN = parseFloat(e.target.value) || 0; calculate(); });
+        els.paidEURInput.addEventListener('input', (e) => { state.paidEUR = parseFloat(e.target.value) || 0; calculate(); });
+
+        // --- BACKGROUND ANIMATION ---
+        function initBackground() {
+            const container = document.getElementById('bg-animation-container');
+            const symbols = ['€', 'лв'];
+            const count = 20;
+
+            for (let i = 0; i < count; i++) {
+                const el = document.createElement('div');
+                el.classList.add('floating-symbol');
+                el.innerText = symbols[i % 2]; // Strict alternation
+                
+                // Randomize properties
+                const left = Math.random() * 100;
+                const animDuration = 15 + Math.random() * 15; // 15-30s
+                const delay = Math.random() * -30; // Negative delay to start mid-animation
+                const size = 2 + Math.random() * 4; // 2rem to 6rem
+
+                el.style.left = `${left}%`;
+                el.style.fontSize = `${size}rem`;
+                el.style.animationName = 'float';
+                el.style.animationDuration = `${animDuration}s`;
+                el.style.animationDelay = `${delay}s`;
+                el.style.animationTimingFunction = 'linear';
+
+                container.appendChild(el);
+            }
+        }
+
+        // --- PWA GENERATION LOGIC ---
+        async function initPWA() {
+            // 1. Draw Icon
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            // Background
+            ctx.fillStyle = '#0D9488'; // Accent Teal
+            ctx.beginPath();
+            ctx.roundRect(0, 0, 512, 512, 100);
+            ctx.fill();
+
+            // Text
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 200px Comfortaa';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('€ ⇄ лв', 256, 256);
+
+            const iconUrl = canvas.toDataURL('image/png');
+
+            // Set Favicon dynamically
+            let link = document.querySelector("link[rel~='icon']");
+            if (!link) {
+                link = document.createElement('link');
+                link.rel = 'icon';
+                document.head.appendChild(link);
+            }
+            link.href = iconUrl;
+            
+            // Set Apple Touch Icon
+            let appleLink = document.querySelector("link[rel='apple-touch-icon']");
+            if (!appleLink) {
+                appleLink = document.createElement('link');
+                appleLink.rel = 'apple-touch-icon';
+                document.head.appendChild(appleLink);
+            }
+            appleLink.href = iconUrl;
+
+            // 2. Generate Manifest
+            const manifest = {
+                name: "DualPay Calculator",
+                short_name: "DualPay",
+                start_url: ".",
+                display: "standalone",
+                background_color: "#F3F0FF",
+                theme_color: "#F3F0FF",
+                description: "Калкулатор за ресто BGN/EUR",
+                icons: [{
+                    src: iconUrl,
+                    sizes: "512x512",
+                    type: "image/png"
+                }]
+            };
+
+            const stringManifest = JSON.stringify(manifest);
+            const blobManifest = new Blob([stringManifest], {type: 'application/json'});
+            const manifestURL = URL.createObjectURL(blobManifest);
+            
+            const manifestLink = document.createElement('link');
+            manifestLink.rel = 'manifest';
+            manifestLink.href = manifestURL;
+            document.head.appendChild(manifestLink);
+
+            // 3. Service Worker (Offline capability)
+            if ('serviceWorker' in navigator) {
+                const swCode = `
+                    self.addEventListener('install', (e) => {
+                        e.waitUntil(self.skipWaiting());
+                    });
+                    self.addEventListener('fetch', (e) => {
+                        // Basic passthrough, browser handles cache for single file usually
+                    });
+                `;
+                const blobSw = new Blob([swCode], {type: 'application/javascript'});
+                const swUrl = URL.createObjectURL(blobSw);
+                
+                navigator.serviceWorker.register(swUrl)
+                    .then(() => console.log('SW Registered'))
+                    .catch(err => console.error('SW Fail', err));
+                
+                // Show install prompt handling (optional enhancement)
+                let deferredPrompt;
+                window.addEventListener('beforeinstallprompt', (e) => {
+                    e.preventDefault();
+                    deferredPrompt = e;
+                    const installBtn = document.getElementById('installBtn');
+                    installBtn.classList.remove('hidden');
+                    installBtn.addEventListener('click', () => {
+                        deferredPrompt.prompt();
+                    });
+                });
+            }
+        }
+
+        // Initialize
+        window.addEventListener('DOMContentLoaded', () => {
+            initBackground();
+            initPWA();
+        });
+
+    </script>
+</body>
+</html>
